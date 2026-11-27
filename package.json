@@ -13,6 +13,14 @@
     "repository",
     "npm"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shenqidehu/dsh-git-publisher.git"
+  },
+  "homepage": "https://github.com/shenqidehu/dsh-git-publisher#readme",
+  "bugs": {
+    "url": "https://github.com/shenqidehu/dsh-git-publisher/issues"
+  },
   "type": "module",
   "main": "index.js",
   "exports": {
