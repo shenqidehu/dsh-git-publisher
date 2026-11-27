@@ -1,0 +1,7 @@
+# dsh-git-publisher —— DSH bundle patch
+#
+# Host 半侧（工具 + 设置页 API）挂进当前 profile 的配置树；浏览器半侧由
+# package.json 的 dsh.client 声明，宿主按声明自动组装 client bundle。
+- insert:
+    - id: dsh-git-publisher
+      name: dsh-git-publisher

@@ -1,0 +1,53 @@
+{
+  "name": "dsh-git-publisher",
+  "version": "0.1.1",
+  "description": "连接 GitHub 或 AtomGit 账号，并把本地目录一步发布为远程仓库：创建仓库、初始化 git、提交、推送。设置页管理账号，Agent 用 repo_status / repo_publish 工具操作。",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "git",
+    "github",
+    "atomgit",
+    "publish",
+    "repository"
+  ],
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node --check index.js && node --check client.js",
+    "test": "node test/plugin.test.mjs && node test/publish-flow.test.mjs",
+    "verify": "npm run check && npm test"
+  },
+  "license": "MIT",
+  "private": true,
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": []
+    }
+  }
+}

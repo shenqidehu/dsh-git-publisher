@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "代码托管发布",
+    "description": "连接 GitHub 或 AtomGit 账号，一步把本地目录发布成远程仓库：创建仓库、初始化 git、提交并推送。账号在「设置 → 代码托管发布」绑定；Agent 可调用 repo_status 与 repo_publish。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

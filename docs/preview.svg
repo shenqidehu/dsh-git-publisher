@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="A local folder is committed and pushed to two remote hosts">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="640" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#101826"/>
+      <stop offset="1" stop-color="#0b1220"/>
+    </linearGradient>
+    <linearGradient id="folder" x1="120" y1="96" x2="248" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f2c94c"/>
+      <stop offset="1" stop-color="#e09b1f"/>
+    </linearGradient>
+    <linearGradient id="hostA" x1="400" y1="84" x2="520" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2f81f7"/>
+      <stop offset="1" stop-color="#1f6feb"/>
+    </linearGradient>
+    <linearGradient id="hostB" x1="400" y1="84" x2="520" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2ea043"/>
+      <stop offset="1" stop-color="#1a7f37"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="300" fill="url(#bg)"/>
+
+  <!-- local folder -->
+  <path d="M108 104c0-6.6 5.4-12 12-12h42l12 14h58c6.6 0 12 5.4 12 12v74c0 6.6-5.4 12-12 12H120c-6.6 0-12-5.4-12-12v-88Z" fill="url(#folder)"/>
+  <path d="M108 132h136v60c0 6.6-5.4 12-12 12H120c-6.6 0-12-5.4-12-12v-60Z" fill="#f7d774" opacity="0.92"/>
+  <path d="M132 158h88M132 176h64" stroke="#8a5c00" stroke-opacity="0.5" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- commit rail -->
+  <path d="M258 150h68" stroke="#5b6b85" stroke-width="3" stroke-dasharray="7 7" stroke-linecap="round"/>
+  <circle cx="300" cy="150" r="15" fill="#1b2a41" stroke="#7c8ca6" stroke-width="2.5"/>
+  <path d="M294 150l4.5 4.5 8.5-9" fill="none" stroke="#7ee787" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- two remote hosts -->
+  <g>
+    <rect x="352" y="72" width="112" height="156" rx="18" fill="#16233a" stroke="#2b3d5c"/>
+    <circle cx="408" cy="126" r="26" fill="url(#hostA)"/>
+    <path d="M408 114v24M396 126h24" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="M382 168h52M382 184h34" stroke="#4a5f80" stroke-width="4" stroke-linecap="round"/>
+    <path d="M382 200h44" stroke="#4a5f80" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+  </g>
+  <g>
+    <rect x="488" y="72" width="112" height="156" rx="18" fill="#16233a" stroke="#2b3d5c"/>
+    <circle cx="544" cy="126" r="26" fill="url(#hostB)"/>
+    <path d="M536 126h16M544 118v16" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="M518 168h52M518 184h34" stroke="#4a5f80" stroke-width="4" stroke-linecap="round"/>
+    <path d="M518 200h44" stroke="#4a5f80" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+  </g>
+
+  <!-- push arrows -->
+  <path d="M352 150c-18-34-18-34-34-34" fill="none" stroke="#7ee787" stroke-width="3" stroke-linecap="round"/>
+  <path d="M344 108l10 8-10 8" fill="none" stroke="#7ee787" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M352 150c-18 34-18 34-34 34" fill="none" stroke="#7ee787" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+</svg>

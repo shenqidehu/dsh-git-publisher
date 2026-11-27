@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Git publisher",
+    "description": "Connect a GitHub or AtomGit account, then publish a local folder as a repository in one step: create the remote repository, initialize git, commit, and push. Bind tokens under Settings > Git publisher; agents can call repo_status and repo_publish.",
+    "detail": "docs/DETAIL.md"
+  }
+}
