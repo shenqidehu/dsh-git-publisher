@@ -1,6 +1,6 @@
 {
   "name": "dsh-git-publisher",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "连接 GitHub / AtomGit 账号发布仓库，并支持把插件包发布到 npm：创建仓库、初始化 git、提交、推送、npm publish。设置页管理账号，Agent 用 repo_* 与 npm_* 工具操作。",
   "keywords": [
     "dsh",
