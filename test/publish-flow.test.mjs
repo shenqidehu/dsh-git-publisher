@@ -47,6 +47,9 @@ const ctx = {
   on() {
     return () => {}
   },
+  inject() {
+    return () => {}
+  },
 }
 
 await plugin.apply(ctx, {})

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Git publisher",
-    "description": "Connect a GitHub or AtomGit account, then publish a local folder as a repository in one step: create the remote repository, initialize git, commit, and push. Bind tokens under Settings > Git publisher; agents can call repo_status and repo_publish.",
+    "description": "Connect a GitHub or AtomGit account to publish a local folder as a repository in one step, and publish plugin packages to npm with a stored npm token. Bind tokens under Settings > Git publisher; agents can call repo_status / repo_publish / repo_account and npm_status / npm_publish / npm_account.",
     "detail": "docs/DETAIL.md"
   }
 }

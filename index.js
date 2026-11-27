@@ -61,6 +61,14 @@ const PROVIDERS = {
   },
 }
 
+const NPM = {
+  id: 'npm',
+  label: 'npm',
+  registry: 'https://registry.npmjs.org/',
+  tokenUrl: 'https://www.npmjs.com/settings/~/tokens',
+  tokenHint: 'npm granular access token（需要 publish 权限）',
+}
+
 const DEFAULTS = {
   defaultProvider: 'github',
   defaultPrivate: true,
@@ -135,6 +143,7 @@ async function readSecret(ctx, providerId) {
           token: record.key,
           username: String((record.env && record.env.username) || ''),
           displayName: String((record.env && record.env.name) || ''),
+          registry: String((record.env && record.env.registry) || ''),
           source: 'credentials',
         }
       }
@@ -150,6 +159,7 @@ async function readSecret(ctx, providerId) {
       token: entry.token,
       username: String(entry.username || ''),
       displayName: String(entry.displayName || ''),
+      registry: String(entry.registry || ''),
       source: 'file',
     }
   }
@@ -163,7 +173,11 @@ async function writeSecret(ctx, providerId, value) {
       await service.modifyRecord(secretKey(providerId), async () => ({
         kind: 'api-key',
         key: value.token,
-        env: { username: value.username || '', name: value.displayName || '' },
+        env: {
+          username: value.username || '',
+          name: value.displayName || '',
+          registry: value.registry || '',
+        },
       }))
       return 'credentials'
     } catch (error) {
@@ -175,6 +189,7 @@ async function writeSecret(ctx, providerId, value) {
     token: value.token,
     username: value.username || '',
     displayName: value.displayName || '',
+    registry: value.registry || '',
   }
   writeJson(SECRET_FILE, stored, 0o600)
   return 'file'
@@ -769,6 +784,162 @@ async function allAccountStates(ctx) {
 
 /* ── 工具 ─────────────────────────────────────────────────────────────── */
 
+/* ── npm 发布 ─────────────────────────────────────────────────────────── */
+
+function normalizeRegistry(value) {
+  const raw = String(value || NPM.registry).trim()
+  return raw.endsWith('/') ? raw : raw + '/'
+}
+
+function registryHost(registry) {
+  try {
+    return new URL(registry).host
+  } catch {
+    return 'registry.npmjs.org'
+  }
+}
+
+async function verifyNpmToken(token, registry) {
+  const url = new URL('/-/whoami', registry)
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), Math.max(5000, Number(state.config.requestTimeoutMs) || 30000))
+  let response
+  try {
+    response = await fetch(url, {
+      headers: {
+        Authorization: 'Bearer ' + token,
+        Accept: 'application/json',
+        'User-Agent': 'dsh-git-publisher/' + PLUGIN_VERSION,
+      },
+      signal: controller.signal,
+    })
+  } catch (error) {
+    throw new Error('npm registry 请求失败：' + (error && error.message ? error.message : error))
+  } finally {
+    clearTimeout(timer)
+  }
+  const text = await response.text()
+  let payload
+  try {
+    payload = text ? JSON.parse(text) : null
+  } catch {
+    payload = text
+  }
+  if (!response.ok) {
+    const detail = typeof payload === 'string' ? payload : (payload && payload.message) || 'token 无效'
+    throw new Error('npm 令牌校验失败（HTTP ' + response.status + '）：' + String(detail).slice(0, 300))
+  }
+  return {
+    username: String((payload && payload.username) || ''),
+    registry,
+  }
+}
+
+async function npmAccountState(ctx) {
+  const secret = await readSecret(ctx, 'npm')
+  return {
+    id: NPM.id,
+    label: NPM.label,
+    connected: Boolean(secret && secret.token),
+    username: (secret && secret.username) || '',
+    registry: (secret && secret.registry) || NPM.registry,
+    source: (secret && secret.source) || '',
+    tokenUrl: NPM.tokenUrl,
+    tokenHint: NPM.tokenHint,
+  }
+}
+
+function writeNpmrc(registry, token) {
+  fs.mkdirSync(TMP_DIR, { recursive: true })
+  const file = path.join(TMP_DIR, 'npmrc-' + randomBytes(8).toString('hex'))
+  const host = registryHost(registry)
+  const lines = [
+    'registry=' + registry,
+    '//' + host + '/:_authToken=' + token,
+    'always-auth=true',
+  ]
+  fs.writeFileSync(file, lines.join(NL) + NL, { encoding: 'utf8', mode: 0o600 })
+  return file
+}
+
+function readPackageJson(dir) {
+  const file = path.join(dir, 'package.json')
+  if (!fs.existsSync(file)) throw new Error('目录里没有 package.json，无法发布 npm 包：' + dir)
+  let pkg
+  try {
+    pkg = JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch (error) {
+    throw new Error('package.json 解析失败：' + (error && error.message ? error.message : error))
+  }
+  return pkg
+}
+
+async function npmPublish(ctx, request) {
+  const secret = await readSecret(ctx, 'npm')
+  if (!secret || !secret.token) {
+    throw new Error('尚未连接 npm 账号。请先在「设置 → 代码托管发布」绑定 npm 令牌，或调用 npm_account 的 connect 动作。')
+  }
+  const dirInput = String(request.path || '').trim()
+  if (!dirInput) throw new Error('缺少本地目录路径（path）。')
+  const dir = path.resolve(dirInput)
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+    throw new Error('目录不存在或不是文件夹：' + dir)
+  }
+
+  const pkg = readPackageJson(dir)
+  if (pkg.private === true) {
+    throw new Error('package.json 的 private 为 true，npm 会拒绝发布。请先移除 "private": true 或改为 false。')
+  }
+  const name = String(pkg.name || '').trim()
+  const version = String(pkg.version || '').trim()
+  if (!name) throw new Error('package.json 缺少 name 字段。')
+  if (!version) throw new Error('package.json 缺少 version 字段。')
+
+  const registry = normalizeRegistry(request.registry || secret.registry)
+  const tag = String(request.tag || 'latest').trim() || 'latest'
+  const access = String(request.access || 'public').trim() === 'restricted' ? 'restricted' : 'public'
+  const dryRun = Boolean(request.dryRun)
+
+  const npmVersion = await runProcess('npm', ['--version'], { timeoutMs: 15000 })
+  if (npmVersion.code !== 0) {
+    throw new Error('找不到 npm 命令。请先安装 Node.js / npm 并确保它在 PATH 中。')
+  }
+
+  const npmrc = writeNpmrc(registry, secret.token)
+  const steps = []
+  try {
+    const args = ['publish', '--userconfig', npmrc, '--tag', tag, '--access', access, '--no-fund', '--no-audit']
+    if (dryRun) args.push('--dry-run')
+    const result = await runProcess('npm', args, {
+      cwd: dir,
+      timeoutMs: 600000,
+      env: { npm_config_yes: 'true', npm_config_loglevel: 'warn' },
+    })
+    if (result.code !== 0) {
+      const detail = tail(result.stderr || result.stdout)
+      throw new Error('npm publish 失败：' + detail + NL + '提示：确认令牌有 publish 权限、包名未被占用、版本号未发布过。')
+    }
+    steps.push('npm publish ' + name + '@' + version + (dryRun ? '（dry-run）' : ''))
+    const publicRegistry = registryHost(registry) === 'registry.npmjs.org'
+    return {
+      dryRun,
+      registry,
+      name,
+      version,
+      tag,
+      access,
+      npmVersion: npmVersion.stdout.trim(),
+      steps,
+      packageUrl: publicRegistry
+        ? 'https://www.npmjs.com/package/' + name + '/v/' + version
+        : registry + name,
+      output: tail(result.stdout, 600),
+    }
+  } finally {
+    removeFileQuietly(npmrc)
+  }
+}
+
 const state = {
   config: DEFAULTS,
   toolStatus: { registered: [], failed: [] },
@@ -1008,6 +1179,178 @@ function registerTools(ctx) {
     },
   })
 
+  definitions.push({
+    name: 'npm_status',
+    description:
+      'Show the npm publisher connection and the package.json metadata of a local package: name, version, private flag, registry. Use it before npm_publish.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: {
+          type: 'string',
+          description: 'Absolute package directory; omit to use the current session working directory.',
+        },
+      },
+      required: [],
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => {
+        const lines = []
+        const account = value.account || {}
+        lines.push('npm：' + (account.connected ? '已连接 ' + (account.username || '(未知账号)') : '未连接'))
+        lines.push('registry：' + (account.registry || NPM.registry))
+        if (value.package) {
+          lines.push('包：' + value.package.name + '@' + value.package.version)
+          lines.push('private：' + (value.package.private ? '是（无法发布）' : '否'))
+        } else {
+          lines.push('目录：' + value.directory + '（没有 package.json）')
+        }
+        return contentText(lines.join(NL))
+      },
+    },
+    timeoutMs: 60000,
+    isConcurrencySafe: () => true,
+    presentCall: (args) => ({ card: 'generic', title: 'npm_status', kind: 'read', rawInput: args }),
+    async execute(args, exec) {
+      const dir = resolveDirectory(ctx, exec, args && args.path)
+      const account = await npmAccountState(ctx)
+      let pkg = null
+      try {
+        const parsed = readPackageJson(dir)
+        pkg = {
+          name: String(parsed.name || ''),
+          version: String(parsed.version || ''),
+          private: parsed.private === true,
+        }
+      } catch {
+        pkg = null
+      }
+      return { account, directory: dir, package: pkg }
+    },
+  })
+
+  definitions.push({
+    name: 'npm_publish',
+    description:
+      'Publish a local package to the npm registry: checks package.json, writes a temporary npmrc with the stored token, runs npm publish, and removes the temporary file. Use dryRun first. Requires a connected npm token (Settings > 代码托管发布).',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: {
+          type: 'string',
+          description: 'Absolute package directory; defaults to the current session working directory.',
+        },
+        tag: {
+          type: 'string',
+          description: 'Distribution tag; defaults to latest.',
+        },
+        access: {
+          type: 'string',
+          enum: ['public', 'restricted'],
+          description: 'Package access; defaults to public.',
+        },
+        registry: {
+          type: 'string',
+          description: 'Override the npm registry URL.',
+        },
+        dryRun: {
+          type: 'boolean',
+          description: 'Run npm publish --dry-run; nothing is published.',
+        },
+      },
+      required: [],
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => {
+        const lines = [
+          (value.dryRun ? 'npm 预演：' : '已发布到 npm：') + value.name + '@' + value.version,
+          'registry：' + value.registry,
+          'tag：' + value.tag + ' · access：' + value.access,
+          '包地址：' + value.packageUrl,
+        ]
+        if (value.steps && value.steps.length) lines.push('步骤：' + value.steps.join(' → '))
+        return contentText(lines.join(NL))
+      },
+    },
+    timeoutMs: 660000,
+    isConcurrencySafe: () => false,
+    presentCall: (args) => ({ card: 'generic', title: 'npm_publish', kind: 'write', rawInput: args }),
+    async execute(args, exec) {
+      const request = { ...(args || {}) }
+      if (!request.path) request.path = resolveDirectory(ctx, exec, undefined)
+      return npmPublish(ctx, request)
+    },
+  })
+
+  definitions.push({
+    name: 'npm_account',
+    description:
+      'Inspect or change the npm publisher connection. action=status reports the binding; action=disconnect removes the stored token; action=connect validates and stores a token, but prefer binding in Settings > 代码托管发布 because a token passed here is recorded in the conversation log.',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['status', 'connect', 'disconnect'],
+          description: 'Operation to perform.',
+        },
+        token: {
+          type: 'string',
+          description: 'npm access token for action=connect.',
+        },
+        registry: {
+          type: 'string',
+          description: 'Registry URL; defaults to https://registry.npmjs.org/.',
+        },
+      },
+      required: ['action'],
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => {
+        const account = value.account || {}
+        const lines = [
+          'npm：' + (account.connected ? '已连接 ' + (account.username || '(未知账号)') : '未连接'),
+          'registry：' + (account.registry || ''),
+        ]
+        if (value.warning) lines.push('⚠ ' + value.warning)
+        return contentText(lines.join(NL))
+      },
+    },
+    timeoutMs: 60000,
+    isConcurrencySafe: () => false,
+    presentCall: (args) => ({ card: 'generic', title: 'npm_account', kind: 'write', rawInput: args }),
+    async execute(args) {
+      const action = String((args && args.action) || 'status')
+      if (action === 'status') {
+        return { account: await npmAccountState(ctx), store: secretStoreKind(ctx) }
+      }
+      if (action === 'disconnect') {
+        await removeSecret(ctx, 'npm')
+        return { account: await npmAccountState(ctx), warning: '已断开 npm 账号。' }
+      }
+      if (action === 'connect') {
+        const token = String((args && args.token) || '').trim()
+        if (!token) throw new Error('action=connect 需要 token。')
+        const registry = normalizeRegistry((args && args.registry) || NPM.registry)
+        const profile = await verifyNpmToken(token, registry)
+        await writeSecret(ctx, 'npm', {
+          token,
+          username: profile.username,
+          displayName: profile.username,
+          registry,
+        })
+        return {
+          account: await npmAccountState(ctx),
+          warning: 'token 已保存。本次工具调用的参数已写入会话日志；下次建议在「设置 → 代码托管发布」绑定。',
+        }
+      }
+      throw new Error('不支持的 action：' + action)
+    },
+  })
+
   for (const definition of definitions) {
     try {
       ctx.tools.register(definition)
@@ -1090,6 +1433,7 @@ function registerRoutes(ctx) {
 
   const statePayload = async () => ({
     providers: await allAccountStates(ctx),
+    npm: await npmAccountState(ctx),
     config: state.config,
     defaults: DEFAULTS,
     store: secretStoreKind(ctx),
@@ -1175,6 +1519,47 @@ function registerRoutes(ctx) {
     sendJson(res, 200, { ok: true, data: result })
   })
 
+  route('exact', '/npm/connect', async (req, res) => {
+    if ((req.method || 'GET').toUpperCase() !== 'POST') {
+      sendJson(res, 405, { ok: false, error: '请使用 POST' })
+      return
+    }
+    const body = JSON.parse((await readBody(req)) || '{}')
+    const token = String(body.token || '').trim()
+    if (!token) {
+      sendJson(res, 400, { ok: false, error: '请填写 npm 访问令牌' })
+      return
+    }
+    const registry = normalizeRegistry(body.registry || NPM.registry)
+    const profile = await verifyNpmToken(token, registry)
+    await writeSecret(ctx, 'npm', {
+      token,
+      username: profile.username,
+      displayName: profile.username,
+      registry,
+    })
+    sendJson(res, 200, { ok: true, data: await statePayload() })
+  })
+
+  route('exact', '/npm/disconnect', async (req, res) => {
+    if ((req.method || 'GET').toUpperCase() !== 'POST') {
+      sendJson(res, 405, { ok: false, error: '请使用 POST' })
+      return
+    }
+    await removeSecret(ctx, 'npm')
+    sendJson(res, 200, { ok: true, data: await statePayload() })
+  })
+
+  route('exact', '/npm/publish', async (req, res) => {
+    if ((req.method || 'GET').toUpperCase() !== 'POST') {
+      sendJson(res, 405, { ok: false, error: '请使用 POST' })
+      return
+    }
+    const body = JSON.parse((await readBody(req)) || '{}')
+    const result = await npmPublish(ctx, body)
+    sendJson(res, 200, { ok: true, data: result })
+  })
+
   ctx.effect(() => () => {
     for (const dispose of disposers) {
       try {
@@ -1199,6 +1584,8 @@ export function apply(ctx, rawConfig) {
   }
 
   registerTools(ctx)
-  registerRoutes(ctx)
+  // webServer 是可选服务：用 ctx.inject 拿到注入后的子 context 再注册路由。
+  // 没有 web 端的 profile（headless/SDK）里回调不执行，插件其余功能照常工作。
+  ctx.inject(['webServer'], (scope) => { registerRoutes(scope) })
   log('info', '已加载 v' + PLUGIN_VERSION + '，工具：' + state.toolStatus.registered.join(', '))
 }
