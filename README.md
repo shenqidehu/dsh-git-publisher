@@ -214,6 +214,27 @@ Agent 会调用 `repo_publish` 或 `npm_publish`，默认使用当前会话的�
 - 仓库默认私有；设为公开时工具会返回警告。
 - npm 发布前会拒绝 `private: true` 的包；`access` 默认 `public`，请确认包内容不含敏感信息。
 
+## 自动发布（OIDC / Trusted Publishing）
+
+仓库内置 `.github/workflows/publish.yml`：推送 `v*` 标签时，GitHub Actions 通过 npm Trusted Publishing（OIDC）发布，无需在仓库或 Secrets 里保存 npm token。
+
+启用步骤：
+
+1. 登录 npmjs.com，打开包 `dsh-git-publisher` → **Settings → Trusted Publishing → Add publisher → GitHub Actions**。
+2. 填写：
+   - Organization or user：`shenqidehu`
+   - Repository：`dsh-git-publisher`
+   - Workflow filename：`publish.yml`
+   - Environment：留空
+3. 推送标签触发发布：
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+workflow 会先运行 `npm run verify`，再用 `npm publish --provenance --access public` 发布，并生成 provenance 证明。
+
 ## 开发与测试
 
 ```bash
